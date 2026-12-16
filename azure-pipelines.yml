@@ -1,0 +1,36 @@
+trigger:
+  - main
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  buildConfiguration: Release
+
+steps:
+  - task: UseDotNet@2
+    displayName: Install .NET SDK
+    inputs:
+      packageType: sdk
+      version: 8.x
+
+  - script: dotnet restore CustomerSync.sln
+    displayName: Restore
+
+  - script: >
+      dotnet build CustomerSync.sln
+      --configuration $(buildConfiguration)
+      --no-restore
+    displayName: Build
+
+  - script: >
+      dotnet publish src/CustomerSync/CustomerSync.csproj
+      --configuration $(buildConfiguration)
+      --output $(Build.ArtifactStagingDirectory)
+    displayName: Publish
+
+  - task: PublishPipelineArtifact@1
+    displayName: Publish Artifact
+    inputs:
+      targetPath: $(Build.ArtifactStagingDirectory)
+      artifact: CustomerSync
