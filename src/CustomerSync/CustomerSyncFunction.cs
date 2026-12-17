@@ -2,13 +2,20 @@ public class CustomerSyncFunction
 {
     private readonly CustomerDbContext _db;
     private readonly IConfiguration _configuration;
+    // Change 4 - Shared HTTP client and logger (see Program.cs)
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ILogger<CustomerSyncFunction> _logger;
 
     public CustomerSyncFunction(
         CustomerDbContext db,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IHttpClientFactory httpClientFactory,
+        ILogger<CustomerSyncFunction> logger)
     {
         _db = db;
         _configuration = configuration;
+        _httpClientFactory = httpClientFactory;
+        _logger = logger;
     }
 
     [Function("SyncCustomer")]
@@ -35,13 +42,12 @@ public class CustomerSyncFunction
                 return disabled;
             }
 
-            using var client = new HttpClient();
-
+            // Change 4 - Pooled client with timeouts and retries
             // Change 2 - Base URL comes from config
-            var baseUrl = _configuration["CustomerApi:BaseUrl"];
+            var client = _httpClientFactory.CreateClient("CustomerApi");
 
             var response = await client.GetAsync(
-                $"{baseUrl}/api/customers/{customerId}");
+                $"api/customers/{customerId}");
 
             // Change 3 - Check the API response before using it
             if (response.StatusCode == HttpStatusCode.NotFound)
@@ -51,6 +57,11 @@ public class CustomerSyncFunction
 
             if (!response.IsSuccessStatusCode)
             {
+                // Change 4 - Log why the call failed
+                _logger.LogWarning(
+                    "Customer API returned {StatusCode} for customer {CustomerId}",
+                    (int)response.StatusCode, customerId);
+
                 return req.CreateResponse(HttpStatusCode.BadGateway);
             }
 
@@ -67,6 +78,10 @@ public class CustomerSyncFunction
 
             if (customer is null || customer.Id != customerId)
             {
+                // Change 4 - Log why the data was rejected
+                _logger.LogWarning(
+                    "Customer API returned unusable data for customer {CustomerId}", customerId);
+
                 return req.CreateResponse(HttpStatusCode.BadGateway);
             }
 
@@ -104,8 +119,11 @@ public class CustomerSyncFunction
 
             return result;
         }
-        catch
+        // Change 4 - Log the error, with the ID only (no personal data)
+        catch (Exception ex)
         {
+            _logger.LogError(ex, "Customer sync failed for customer {CustomerId}", customerId);
+
             var result =
                 req.CreateResponse(HttpStatusCode.InternalServerError);
 
