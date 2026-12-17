@@ -13,8 +13,9 @@ public class CustomerSyncFunction
 
     [Function("SyncCustomer")]
     public async Task<HttpResponseData> Run(
+        // Change 1 - Require authentication (also enable Entra ID on the Function App, for the caller's app only)
         [HttpTrigger(
-            AuthorizationLevel.Anonymous,
+            AuthorizationLevel.Function,
             "post",
             Route = "customers/{customerId}")]
         HttpRequestData req,
