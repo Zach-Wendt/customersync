@@ -1,0 +1,10 @@
+# Change 5 - The default rules miss passwords in connection strings
+[extend]
+useDefault = true
+
+[[rules]]
+id = "connection-string-password"
+description = "Password in a database connection string"
+regex = '''(?i)\b(?:password|pwd)\s*=\s*([^;"'\s]{4,})'''
+secretGroup = 1
+keywords = ["password", "pwd"]

@@ -1,36 +1,107 @@
 trigger:
   - main
 
+# Change 5 - Build and test every pull request before it can merge.
+pr:
+  - main
+
 pool:
   vmImage: ubuntu-latest
 
 variables:
   buildConfiguration: Release
 
-steps:
-  - task: UseDotNet@2
-    displayName: Install .NET SDK
-    inputs:
-      packageType: sdk
-      version: 8.x
+# Change 5 - Stages: build once, then deploy that same artifact to Dev, Test and Prod.
+# Approvals for Prod are set on the "customersync-prod" environment in Azure DevOps.
+stages:
+  - stage: Build
+    jobs:
+      - job: Build
+        steps:
+          # Change 5 - Full history for the secret scan
+          - checkout: self
+            fetchDepth: 0
 
-  - script: dotnet restore CustomerSync.sln
-    displayName: Restore
+          - task: UseDotNet@2
+            displayName: Install .NET SDK
+            inputs:
+              packageType: sdk
+              version: 8.x
 
-  - script: >
-      dotnet build CustomerSync.sln
-      --configuration $(buildConfiguration)
-      --no-restore
-    displayName: Build
+          # Change 5 - Fail on high or critical NuGet vulnerabilities
+          - script: >
+              dotnet restore CustomerSync.sln
+              -p:NuGetAuditMode=all
+              -warnaserror:NU1903,NU1904
+            displayName: Restore and audit packages
 
-  - script: >
-      dotnet publish src/CustomerSync/CustomerSync.csproj
-      --configuration $(buildConfiguration)
-      --output $(Build.ArtifactStagingDirectory)
-    displayName: Publish
+          - script: >
+              dotnet build CustomerSync.sln
+              --configuration $(buildConfiguration)
+              --no-restore
+            displayName: Build
 
-  - task: PublishPipelineArtifact@1
-    displayName: Publish Artifact
-    inputs:
-      targetPath: $(Build.ArtifactStagingDirectory)
-      artifact: CustomerSync
+          # Change 5 - Unit tests gate the build; results and coverage show in the run.
+          - script: >
+              dotnet test CustomerSync.sln
+              --configuration $(buildConfiguration)
+              --no-build
+              --logger trx
+              --collect "XPlat Code Coverage"
+            displayName: Unit tests
+
+          - task: PublishTestResults@2
+            displayName: Publish test results
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: VSTest
+              testResultsFiles: "**/*.trx"
+
+          - task: PublishCodeCoverageResults@2
+            displayName: Publish coverage
+            inputs:
+              summaryFileLocation: "**/coverage.cobertura.xml"
+
+          # Change 5 - Secret scan, pinned version
+          - script: >
+              docker run --rm -v $(Build.SourcesDirectory):/repo
+              ghcr.io/gitleaks/gitleaks:v8.30.1
+              git /repo --config /repo/.gitleaks.toml --redact
+            displayName: Secret scan
+
+          - script: >
+              dotnet publish src/CustomerSync/CustomerSync.csproj
+              --configuration $(buildConfiguration)
+              --no-build
+              --output $(Build.ArtifactStagingDirectory)
+            displayName: Publish
+
+          - task: PublishPipelineArtifact@1
+            displayName: Publish Artifact
+            inputs:
+              targetPath: $(Build.ArtifactStagingDirectory)
+              artifact: CustomerSync
+
+  # Change 5 - Deploy only from main, never from a pull request.
+  - stage: Dev
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - template: deploy.yml
+        parameters:
+          environment: dev
+
+  - stage: Test
+    dependsOn: Dev
+    jobs:
+      - template: deploy.yml
+        parameters:
+          environment: test
+
+  - stage: Prod
+    dependsOn: Test
+    jobs:
+      - template: deploy.yml
+        parameters:
+          environment: prod
+          useStagingSlot: true

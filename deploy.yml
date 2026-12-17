@@ -1,0 +1,55 @@
+# Change 5 - One deployment definition used by every environment.
+# Assumes one Azure service connection, resource group and Function App per environment,
+# named sc-customersync-<env>, rg-customersync-<env> and func-customersync-<env>.
+parameters:
+  - name: environment
+    type: string
+  - name: useStagingSlot
+    type: boolean
+    default: false
+
+jobs:
+  - deployment: Deploy
+    # Approvals and checks on this Azure DevOps environment gate the deployment.
+    environment: customersync-${{ parameters.environment }}
+    # The Function App has no public access, so Microsoft-hosted agents cannot reach it.
+    # Deploy from an agent pool inside the VNet (self-hosted or Managed DevOps Pool).
+    pool:
+      name: customersync-vnet-agents
+    variables:
+      ${{ if parameters.useStagingSlot }}:
+        hostName: func-customersync-${{ parameters.environment }}-staging
+      ${{ else }}:
+        hostName: func-customersync-${{ parameters.environment }}
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+            - task: AzureFunctionApp@2
+              displayName: Deploy Function App
+              inputs:
+                connectedServiceNameARM: sc-customersync-${{ parameters.environment }}
+                appType: functionAppLinux
+                appName: func-customersync-${{ parameters.environment }}
+                resourceGroupName: rg-customersync-${{ parameters.environment }}
+                package: $(Pipeline.Workspace)/CustomerSync
+                ${{ if parameters.useStagingSlot }}:
+                  deployToSlotOrASE: true
+                  slotName: staging
+
+            # Smoke test: the health check must answer before traffic moves.
+            - script: >
+                curl --fail --retry 5 --retry-delay 10
+                https://$(hostName).azurewebsites.net/api/health
+              displayName: Smoke test
+
+            - ${{ if parameters.useStagingSlot }}:
+                # Swap staging into production. Swapping back is the rollback.
+                - task: AzureAppServiceManage@0
+                  displayName: Swap staging slot into production
+                  inputs:
+                    azureSubscription: sc-customersync-${{ parameters.environment }}
+                    Action: Swap Slots
+                    WebAppName: func-customersync-${{ parameters.environment }}
+                    ResourceGroupName: rg-customersync-${{ parameters.environment }}
+                    SourceSlot: staging

@@ -1,0 +1,2 @@
+# Change 5 - The supplied first commit holds the old password. Rotate it; this finding is known.
+1fe566d0a1fe7125c2dee1583fef4d22898f6759:src/CustomerSync/appsettings.json:connection-string-password:3
