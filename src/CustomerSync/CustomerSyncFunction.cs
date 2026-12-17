@@ -37,8 +37,11 @@ public class CustomerSyncFunction
 
             using var client = new HttpClient();
 
+            // Change 2 - Base URL comes from config
+            var baseUrl = _configuration["CustomerApi:BaseUrl"];
+
             var response = await client.GetAsync(
-                $"https://customer-api-dev.company.local/api/customers/{customerId}");
+                $"{baseUrl}/api/customers/{customerId}");
 
             var customer =
                 await response.Content.ReadFromJsonAsync<Customer>();
