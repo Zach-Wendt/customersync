@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(SrcDir)/Program.cs" Link="src/Program.cs" />
+  </ItemGroup>
+</Project>

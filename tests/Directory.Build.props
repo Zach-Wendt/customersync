@@ -1,0 +1,21 @@
+<Project>
+  <!-- Scratch harness: compiles the real src/CustomerSync files. Stubs stand in for the parts the brief did not supply. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>$(NoWarn);NU1603</NoWarn>
+    <SrcDir Condition="'$(SrcDir)' == ''">$(MSBuildThisFileDirectory)../src/CustomerSync</SrcDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Azure.Functions.Worker" Version="2.0.0" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Http" Version="3.3.0" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.OpenTelemetry" Version="1.1.0" />
+    <PackageReference Include="Azure.Monitor.OpenTelemetry.Exporter" Version="1.4.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="8.10.0" />
+    <Compile Include="$(SrcDir)/CustomerSyncFunction.cs" Link="src/CustomerSyncFunction.cs" />
+    <Compile Include="$(SrcDir)/HealthFunction.cs" Link="src/HealthFunction.cs" Condition="Exists('$(SrcDir)/HealthFunction.cs')" />
+    <Compile Include="../Stubs.cs" Link="Stubs.cs" />
+  </ItemGroup>
+</Project>
